@@ -285,3 +285,53 @@ def f_sharpen(imagem):
                        [ 0, -1,  0]])
     return cv.filter2D(imagem, -1, kernel)
 
+def const_add(imagem):
+    # adiciona uma constante de 10 a todos os pixels da imagem
+    return cv.add(imagem, 10)
+
+def const_sub(imagem):
+    # subtrai uma constante de 10 de todos os pixels da imagem
+    return cv.subtract(imagem, 10)
+
+def const_mul(imagem):
+    # multiplica todos os pixels da imagem por uma constante de 2
+    return cv.multiply(imagem, 2)
+
+def const_div(imagem):
+    # divide todos os pixels da imagem por uma constante de 2
+    return cv.divide(imagem, 2)
+
+def increment(imagem):
+    # incrementa todos os pixels da imagem em 1
+    return cv.add(imagem, 1)
+
+def decrement(imagem):
+    # decrementa todos os pixels da imagem em 1
+    return cv.subtract(imagem, 1)
+
+## ARIDADE 2 ##
+
+def add_img(img1, img2):
+    return cv.add(img1, img2)
+
+def sub_img(img1, img2):
+    return cv.subtract(img1, img2)
+
+def abs_diff_img(img1, img2):
+    return cv.absdiff(img1, img2)
+
+def mul_img(img1, img2):
+    return cv.multiply(img1, img2)
+
+def div_img(img1, img2):
+    img2_safe = np.where(img2 == 0, 1, img2)
+    return cv.divide(img1, img2_safe)
+
+def mean_img(img1, img2):
+    return cv.addWeighted(img1, 0.5, img2, 0.5, 0)
+
+def max_img(img1, img2):
+    return cv.max(img1, img2)
+
+def min_img(img1, img2):
+    return cv.min(img1, img2)

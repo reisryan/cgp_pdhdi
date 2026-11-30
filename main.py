@@ -14,37 +14,50 @@ from cgp import CGP, Imagem, ImagemBinaria
 from cgpExecutor import CGPExecutor
 from cgpEvolve import CGPEvolve
 
+#resolver: "entrada" e "saida" devem representar todos os tipos possiveis;
+#incluir aridade e params de cada operador (este ultimo alterável)
 
 operadores = {
-    1: {"funcao": fpi.clahe, "entrada": Imagem, "saida": Imagem},
-    2: {"funcao": fpi.otsu, "entrada": Imagem, "saida": ImagemBinaria},
-    3: {"funcao": fpi.multiotsu, "entrada": Imagem, "saida": ImagemBinaria},
-    4: {"funcao": fpi.nick, "entrada": Imagem, "saida": ImagemBinaria},
-    5: {"funcao": fpi.nick, "entrada": ImagemBinaria, "saida": ImagemBinaria},
-    6: {"funcao": fpi.sauvola, "entrada": Imagem, "saida": ImagemBinaria},
-    7: {"funcao": fpi.sauvola, "entrada": ImagemBinaria, "saida": ImagemBinaria},
-    8: {"funcao": fpi.open_morphology, "entrada": ImagemBinaria,"saida": ImagemBinaria},
-    9: {"funcao": fpi.close_morphology, "entrada": ImagemBinaria, "saida": ImagemBinaria},
-    10: {"funcao": fpi.square_root, "entrada": Imagem, "saida": Imagem},
-    11: {"funcao": fpi.square, "entrada": Imagem, "saida": Imagem},
-    12: {"funcao": fpi.f_exp, "entrada": Imagem, "saida": Imagem},
-    13: {"funcao": fpi.f_log, "entrada": Imagem, "saida": Imagem},
-    14: {"funcao": fpi.median_blur, "entrada": Imagem, "saida": Imagem},
-    15: {"funcao": fpi.gaussian_blur, "entrada": Imagem, "saida": Imagem},
-    16: {"funcao": fpi.laplacian, "entrada": Imagem, "saida": Imagem},
-    17: {"funcao": fpi.sobel, "entrada": Imagem, "saida": Imagem},
-    18: {"funcao": fpi.erode, "entrada": ImagemBinaria, "saida": ImagemBinaria},
-    19: {"funcao": fpi.dilate, "entrada": ImagemBinaria, "saida": ImagemBinaria},
-    20: {"funcao": fpi.normalize, "entrada": Imagem, "saida": Imagem},
-    21: {"funcao": fpi.f_invert, "entrada": ImagemBinaria, "saida": ImagemBinaria},
-    22: {"funcao": fpi.bilateral_filter, "entrada": Imagem, "saida": Imagem},
-    23: {"funcao": fpi.morph_gradient, "entrada": Imagem, "saida": Imagem},
-    24: {"funcao": fpi.f_sharpen, "entrada": Imagem, "saida": Imagem},
-    25: {"funcao": fpi.TSMO, "entrada": Imagem, "saida": ImagemBinaria}
-    # adição de 2 imagens
-    # subtração de 2 imagens
-}
+    1: {"funcao": fpi.clahe, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
+    2: {"funcao": fpi.otsu, "entrada": [[Imagem]], "saida": ImagemBinaria, "aridade": 1},
+    3: {"funcao": fpi.multiotsu, "entrada": [[Imagem, ImagemBinaria]], "saida": Imagem, "aridade": 1},
+    4: {"funcao": fpi.nick, "entrada": [[Imagem]], "saida": ImagemBinaria, "aridade": 1},
+    5: {"funcao": fpi.sauvola, "entrada": [[Imagem]], "saida": ImagemBinaria, "aridade": 1},
+    6: {"funcao": fpi.open_morphology, "entrada": [[Imagem,ImagemBinaria]],"saida": "idem", "aridade": 1},
+    7: {"funcao": fpi.close_morphology, "entrada": [[Imagem,ImagemBinaria]], "saida": "idem", "aridade": 1},
+    8: {"funcao": fpi.square_root, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
+    9: {"funcao": fpi.square, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
+    10: {"funcao": fpi.f_exp, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
+    11: {"funcao": fpi.f_log, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
+    12: {"funcao": fpi.median_blur, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
+    13: {"funcao": fpi.gaussian_blur, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
+    14: {"funcao": fpi.laplacian, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
+    15: {"funcao": fpi.sobel, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
+    16: {"funcao": fpi.erode, "entrada": [[Imagem,ImagemBinaria]], "saida": "idem", "aridade": 1},
+    17: {"funcao": fpi.dilate, "entrada": [[Imagem, ImagemBinaria]], "saida": "idem", "aridade": 1},
+    18: {"funcao": fpi.normalize, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
+    19: {"funcao": fpi.f_invert, "entrada": [[Imagem, ImagemBinaria]], "saida": "idem", "aridade": 1},
+    20: {"funcao": fpi.bilateral_filter, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
+    21: {"funcao": fpi.morph_gradient, "entrada": [[Imagem, ImagemBinaria]], "saida": "idem", "aridade": 1},
+    22: {"funcao": fpi.f_sharpen, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
+    23: {"funcao": fpi.TSMO, "entrada": [[Imagem]], "saida": ImagemBinaria, "aridade": 1},
+    24: {"funcao": fpi.const_add, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
+    25: {"funcao": fpi.const_sub, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
+    26: {"funcao": fpi.const_mul, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
+    27: {"funcao": fpi.const_div, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
+    28: {"funcao": fpi.increment, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
+    29: {"funcao": fpi.decrement, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
+    30: {"funcao": fpi.add_img, "entrada": [[Imagem, ImagemBinaria], [Imagem, ImagemBinaria]], "saida": "idem", "aridade": 2},
+    31: {"funcao": fpi.sub_img, "entrada": [[Imagem, ImagemBinaria], [Imagem, ImagemBinaria]], "saida": "idem", "aridade": 2},
+    32: {"funcao": fpi.mul_img, "entrada": [[Imagem, ImagemBinaria], [Imagem, ImagemBinaria]], "saida": "idem", "aridade": 2},
+    33: {"funcao": fpi.div_img, "entrada": [[Imagem, ImagemBinaria], [Imagem, ImagemBinaria]], "saida": "idem", "aridade": 2},
+    34: {"funcao": fpi.abs_diff_img, "entrada": [[Imagem, ImagemBinaria], [Imagem, ImagemBinaria]], "saida": "idem", "aridade": 2},
+    35: {"funcao": fpi.mean_img, "entrada": [[Imagem, ImagemBinaria], [Imagem, ImagemBinaria]], "saida": "idem", "aridade": 2},
+    36: {"funcao": fpi.min_img, "entrada": [[Imagem, ImagemBinaria], [Imagem, ImagemBinaria]], "saida": "idem", "aridade": 2},
+    37: {"funcao": fpi.max_img, "entrada": [[Imagem, ImagemBinaria], [Imagem, ImagemBinaria]], "saida": "idem", "aridade": 2}
+} 
 
+#incluir dibco 2013, 2016 etc
 def listar_pares(imagepath, gtpath):
     imgs, gts, ids = [], [], []
  
@@ -69,6 +82,8 @@ def listar_pares(imagepath, gtpath):
  
     return imgs, gts, ids
 
+
+
 def avaliar_imagem(imgs, gts, n_geracoes, n_lambda, nos, levels_back, nos_por_camada, tag):
     cgp = CGP(1, operadores, nos, 1, levels_back, nos_por_camada)
     executor = CGPExecutor(cgp)
@@ -83,8 +98,9 @@ def avaliar_imagem(imgs, gts, n_geracoes, n_lambda, nos, levels_back, nos_por_ca
     toolbox.register("individual", tools.initIterate, creator.Individuo, cgp.gera_genoma)
     toolbox.register("mutate", evolve.mutacao)
     toolbox.register("evaluate", evolve.fitness_medio) 
- 
+
     pai = toolbox.individual()
+    print(cgp.genoma)
     pai.fitness.values = toolbox.evaluate(pai)
  
     hist_pai, hist_lambda, hist_stats = [], [], []
@@ -177,7 +193,7 @@ def main():
             arq.write(f"genoma_melhor_pai: {genoma!r}\n")
             arq.write(f"nos_ativos_melhor_pai: {nos_ativos!r}\n")
             arq.write(f"funcoes_nos_ativos: {funcoes!r}\n\n")
- 
+        # corrigir o formato como salva, a partir das métricas interessantes para análise.
         print(f"Fitness (média PSNR): {f}")
         print(f"PSNR por imagem: {dict(zip(ids, psnrs))}")
         print(f"Funções ativas: {funcoes}")

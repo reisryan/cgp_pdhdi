@@ -3,6 +3,7 @@ import networkx as nx
 import matplotlib.pyplot as plt
 import functions_pi as fpi
 import math
+from itertools import product
 from cgpExecutor import CGPExecutor
 
 class Imagem:
@@ -29,65 +30,113 @@ class CGP:
     def camada_do_no(self, no):
         return (no - self.n_entradas) // self.nos_por_camada
 
+    def tipo_saida_no(self, individuo, no):
+        if no < self.n_entradas:
+            return Imagem
+
+        operador_id, conexoes = individuo[no]
+        operador = self.funcoes[operador_id]
+
+        tipos_entradas = [self.tipo_saida_no(individuo, conexao) for conexao in conexoes]
+        tipo_saida = operador["saida"]
+
+        if tipo_saida != "idem":
+            return tipo_saida
+        if not tipos_entradas:
+            return None
+        if all(tipo == tipos_entradas[0] for tipo in tipos_entradas):
+            return tipos_entradas[0]
+
+        return None
+
     def verificacao_tipos(self, individuo):
         for no in range(self.n_entradas, self.n_entradas + self.n_nos):
-            operador_id, conexao = individuo[no]
+            operador_id, conexoes = individuo[no]
             operador = self.funcoes[operador_id]
+            aridade = operador["aridade"]
 
-            if conexao < self.n_entradas:
-                tipo_origem = Imagem
-            else:
-                operador_origem = individuo[conexao][0]
-                tipo_origem = self.funcoes[operador_origem]["saida"]
-                
-            tipo_esperado = operador["entrada"]
-
-            if tipo_origem != tipo_esperado:
+            if len(conexoes) != aridade:
                 return False
+            
+            tipos_aceitos = operador["entrada"]
+            if len(tipos_aceitos) != aridade:
+                return False
+            
+            tipos_reais = []
+            for i, conexao in enumerate(conexoes):
+                if conexao >= no or conexao < 0:
+                    return False
+
+                tipo_origem = self.tipo_saida_no(individuo, conexao)
+
+                if tipo_origem not in tipos_aceitos[i]:
+                    return False
+
+                tipos_reais.append(tipo_origem)
+
+            # Verifica se a regra de saída é válida.
+            tipo_saida = operador["saida"]
+
+            if tipo_saida == "idem":
+                if not all(tipo == tipos_reais[0] for tipo in tipos_reais):
+                    return False
 
         return True
 
     def conexoes_validas(self, individuo, operador, no):
-        conexoes = []
-        if self.funcoes[operador]["entrada"] is Imagem:
-            conexoes.extend(range(self.n_entradas))
+        definicao = self.funcoes[operador]
+        entradas = definicao["entrada"]
 
+        candidatos_por_entrada = []
         camada_atual = self.camada_do_no(no)
         primeira_camada = max(0, camada_atual - self.levels_back)
         ultima_camada = camada_atual - 1
 
-        for i in range(self.n_entradas, no):
-            camada_i = self.camada_do_no(i)
-            if not (primeira_camada <= camada_i <= ultima_camada):
-                continue
+        for tipos_aceitos in entradas:
+            candidatos = []
+            for i in range(self.n_entradas):
+                tipo = self.tipo_saida_no(individuo, i)
+                if tipo in tipos_aceitos:
+                    candidatos.append(i)
 
-            operador_anterior = individuo[i][0]
-            tipo_saida = self.funcoes[operador_anterior]["saida"]
+            for i in range(self.n_entradas, no):
+                camada_i = self.camada_do_no(i)
 
-            if tipo_saida == self.funcoes[operador]["entrada"]:
-                conexoes.append(i)
-        return conexoes
+                if not (primeira_camada <= camada_i <= ultima_camada):
+                    continue
+                tipo = self.tipo_saida_no(individuo, i)
+                if tipo in tipos_aceitos:
+                    candidatos.append(i)
+            if not candidatos:
+                return []
+            candidatos_por_entrada.append(candidatos)
+
+        return candidatos_por_entrada
 
     def gera_genoma(self):
         individuo = []
-        for i in range(0,self.n_entradas):
+
+        for i in range(self.n_entradas):
             individuo.append([i, i])
-        
+
         for no in range(self.n_entradas, self.n_entradas + self.n_nos):
             operadores_validos = []
-
             for operador in self.funcoes:
-                conexoes = self.conexoes_validas(individuo, operador, no)
-                if conexoes:
+                candidatos = self.conexoes_validas(individuo, operador, no)
+
+                if candidatos:
                     operadores_validos.append(operador)
-            if operadores_validos:
-                operador = np.random.choice(operadores_validos)
-                conexoes = self.conexoes_validas(individuo,operador, no)
-                conexao = np.random.choice(conexoes)
-                individuo.append([operador,conexao])
+
+            if not operadores_validos:
+                raise ValueError(f"Nenhum operador válido para o nó {no}")
+            operador = np.random.choice(operadores_validos)
+
+            candidatos = self.conexoes_validas(individuo, operador, no)
+            conexoes = [int(np.random.choice(opcoes)) for opcoes in candidatos]
+            individuo.append([operador, conexoes])
 
         for _ in range(self.n_saidas):
-            saida = np.random.randint(self.n_entradas, self.n_entradas + self.n_nos)
+            saida = np.random.randint(self.n_entradas,self.n_entradas + self.n_nos)
             individuo.append(["out", saida])
 
         self.genoma = individuo
@@ -95,10 +144,14 @@ class CGP:
 
     def profundidades(self, individuo):
         prof = {i: 0 for i in range(self.n_entradas)}
+
         for no in range(self.n_entradas, self.n_entradas + self.n_nos):
-            func, order = individuo[no]
-            prof[no] = prof[order] + 1
+            _, conexoes = individuo[no]
+
+            prof[no] = max(prof[conexao] for conexao in conexoes) + 1
+
         return prof
+
 
     def construcao_grafo(self, individuo):
             grafo = nx.DiGraph()
@@ -106,19 +159,21 @@ class CGP:
                 grafo.add_node(i, operador="input", tipo=Imagem, categoria="input")
     
             for no in range(self.n_entradas, self.n_entradas + self.n_nos):
-                operador_id, conexao = individuo[no]
-    
-                grafo.add_node(no, operador=operador_id,  tipo=self.funcoes[operador_id]["saida"], categoria="node_function")
-                grafo.add_edge(conexao, no)
+                operador_id, conexoes = individuo[no]
+                grafo.add_node(no,operador=operador_id,tipo=self.tipo_saida_no(individuo, no),categoria="node_function")
+
+                for conexao in conexoes:
+                    grafo.add_edge(conexao, no)
     
             for j in range(self.n_entradas+self.n_nos, self.n_entradas+self.n_nos+self.n_saidas):
                 _, conexao = individuo[j]
                 
-                grafo.add_node(j, operador="output", tipo=self.funcoes[individuo[conexao][0]]["saida"], categoria="output")
+                grafo.add_node(j, operador="output", tipo=self.tipo_saida_no(individuo, conexao), categoria="output")
                 grafo.add_edge(conexao, j)
     
             return grafo
 
+    
     def exibir_grafo(self, cgp, individuo, salvar=None):
         grafo = self.construcao_grafo(individuo)
 
@@ -128,41 +183,72 @@ class CGP:
 
         prof = self.profundidades(individuo)
         prof_max = max(prof.values())
-        
+
+        # --------------------------------------------------
+        # ORGANIZAÇÃO DAS COLUNAS
+        # --------------------------------------------------
+
         colunas = {}
+
         for no in grafo.nodes:
             categoria = grafo.nodes[no]["categoria"]
+
             if categoria == "input":
                 colunas[no] = 0
+
             elif categoria == "node_function":
                 colunas[no] = prof[no]
+
             else:
-                colunas[no] = prof_max + 1        
+                colunas[no] = prof_max + 1
+
+        # --------------------------------------------------
+        # POSICIONAMENTO DOS NÓS
+        # --------------------------------------------------
 
         pos = {}
-
         ocupacao = {}
         proxima_linha = 0
 
+        # Entradas
         for i in range(self.n_entradas):
             pos[i] = (0, 0)
             ocupacao.setdefault(0, set()).add(0)
 
-        nos_funcao = list(range(self.n_entradas, self.n_entradas + self.n_nos))
+        nos_funcao = list(
+            range(
+                self.n_entradas,
+                self.n_entradas + self.n_nos
+            )
+        )
 
+        # Nós funcionais ativos
         for no in nos_funcao:
+
             if no not in nos_ativos:
                 continue
+
             coluna = colunas[no]
             predecessores = list(grafo.predecessors(no))
+
             if not predecessores:
                 linha_desejada = proxima_linha
+
             else:
-                pred = predecessores[0]
-                if pred in pos:
-                    linha_desejada = pos[pred][1]
+                linhas_predecessores = [
+                    pos[pred][1]
+                    for pred in predecessores
+                    if pred in pos
+                ]
+
+                if linhas_predecessores:
+                    linha_desejada = (
+                        sum(linhas_predecessores)
+                        / len(linhas_predecessores)
+                    )
                 else:
                     linha_desejada = proxima_linha
+
             linha = linha_desejada
             ocupacao.setdefault(coluna, set())
 
@@ -171,9 +257,15 @@ class CGP:
 
             pos[no] = (coluna, -linha)
             ocupacao[coluna].add(linha)
-            proxima_linha = max(proxima_linha, linha + 1)
 
+            proxima_linha = max(
+                proxima_linha,
+                linha + 1
+            )
+
+        # Nós de saída
         for no in grafo.nodes:
+
             if grafo.nodes[no]["categoria"] != "output":
                 continue
 
@@ -182,16 +274,20 @@ class CGP:
 
             if predecessores:
                 pred = predecessores[0]
+
                 if pred in pos:
                     linha = pos[pred][1]
                 else:
                     linha = 0
+
             else:
                 linha = 0
 
             pos[no] = (coluna, linha)
 
+        # --------------------------------------------------
         # NÓS INATIVOS
+        # --------------------------------------------------
 
         linha_inativos = -(proxima_linha + 3)
 
@@ -202,7 +298,6 @@ class CGP:
 
             coluna = colunas[no]
 
-            # Cada coluna recebe seus inativos em sequência
             quantidade_inativos = sum(
                 2.6
                 for n in nos_funcao
@@ -328,16 +423,38 @@ class CGP:
 
         for coluna in range(1, prof_max + 1):
 
-            plt.text(coluna, 1.5, f"P{coluna}", ha="center", fontsize=12, fontweight="bold")
-        plt.text(0, 1.5, "INPUT", ha="center", fontsize=12, fontweight="bold")
-        plt.text(prof_max + 1, 1.5, "OUTPUT", ha="center", fontsize=12, fontweight="bold")
+            plt.text(
+                coluna,
+                1.5,
+                f"P{coluna}",
+                ha="center",
+                fontsize=12,
+                fontweight="bold"
+            )
+
+        plt.text(
+            0,
+            1.5,
+            "INPUT",
+            ha="center",
+            fontsize=12,
+            fontweight="bold"
+        )
+
+        plt.text(
+            prof_max + 1,
+            1.5,
+            "OUTPUT",
+            ha="center",
+            fontsize=12,
+            fontweight="bold"
+        )
 
         # --------------------------------------------------
         # CONFIGURAÇÃO
         # --------------------------------------------------
 
         plt.axis("off")
-
         plt.tight_layout()
 
         if salvar:
@@ -349,3 +466,4 @@ class CGP:
 
         plt.show()
         plt.close()
+

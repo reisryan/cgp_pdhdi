@@ -22,24 +22,26 @@ class CGPExecutor:
                 continue
 
             gene = self.cgp.genoma[node_id]
-            conexao = gene[1]
-            to_verify.append(conexao)
+            conexoes = gene[1]
+            to_verify.extend(conexoes)
         return nodes_enabled
 
     def view_structure(self, genoma):
         self.cgp.genoma = genoma
         nodes_enabled = self.nos_ativos()
-        
+
         for i in range(self.cgp.n_entradas, self.cgp.n_entradas + self.cgp.n_nos):
             if i not in nodes_enabled:
                 continue
+
             gene = genoma[i]
             operador_id = gene[0]
-            conexao = gene[1]
-            print(f"Nó {i}: Operador {operador_id}, Conexão {conexao}")
-            print(f"Função: {self.cgp.funcoes[operador_id]["funcao"].__name__}")
-        print(f"Saídas: {genoma[-self.cgp.n_saidas:]}")
+            conexoes = gene[1]
 
+            print(f"Nó {i}: Operador {operador_id}, Conexões {conexoes}")
+            print(f"Função: {self.cgp.funcoes[operador_id]['funcao'].__name__}")
+
+        print(f"Saídas: {genoma[-self.cgp.n_saidas:]}")
 
     """def executar(self, arquivo): #grafo
         OUTPUTS = {}
@@ -61,6 +63,8 @@ class CGPExecutor:
 
         return OUTPUTS"""
 
+        # regressão simbolica, RMSE, ACCURACIA, SSIM, es cma, evolutionary search, dataset de segmentação
+
     def executar_array(self, imagem, nos_ativos=None):
         if nos_ativos is None:
             nos_ativos = self.nos_ativos()
@@ -70,8 +74,10 @@ class CGPExecutor:
         for no in range(self.cgp.n_entradas, self.cgp.n_entradas + self.cgp.n_nos):
             if no not in nos_ativos:
                 continue
-            op, con = self.cgp.genoma[no]
+            op, conexoes = self.cgp.genoma[no]
             funcao = self.cgp.funcoes[op]["funcao"]
-            OUTPUTS[no] = funcao(OUTPUTS[con])
+            entradas = [OUTPUTS[conexao] for conexao in conexoes]
+
+            OUTPUTS[no] = funcao(*entradas)
 
         return OUTPUTS

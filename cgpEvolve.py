@@ -53,74 +53,189 @@ class CGPEvolve:
         fitness = np.mean(erros)
         return (fitness,)
 
+    
     def mutacao(self, individuo):
         mutate_active_node = False
-        filho = CGP(self.cgp.n_entradas, self.cgp.funcoes, self.cgp.n_nos, self.cgp.n_saidas, self.cgp.levels_back, self.cgp.nos_por_camada)
-        filho.genoma = type(individuo)([gene.copy() for gene in individuo])
-        fe = CGPExecutor(filho)
-        
-        while not mutate_active_node:
-            nos_ativos = fe.nos_ativos()
-            nos_inativos = [i for i in range(filho.n_entradas, filho.n_entradas + filho.n_nos) if i not in nos_ativos]
-            self.stats["nos_ativos"] = len(nos_ativos)
-            rnd = np.random.random()
+        filho = type(individuo)(
+            [
+                [gene[0], gene[1].copy()] if isinstance(gene[1], list)
+                else gene.copy()
+                for gene in individuo
+            ]
+        )
+        cgp_filho = CGP(
+            self.cgp.n_entradas,
+            self.cgp.funcoes,
+            self.cgp.n_nos,
+            self.cgp.n_saidas,
+            self.cgp.levels_back,
+            self.cgp.nos_por_camada
+        )
+
+        cgp_filho.genoma = filho
+        fe = CGPExecutor(cgp_filho)
+
+        tentativas = 0
+        max_tentativas = 1000
+
+        while not mutate_active_node and tentativas < max_tentativas:
+            tentativas += 1
             self.stats["tentativas"] += 1
 
-            #PASSO A MAIS COMUM NA MUTAÇÃO: WHILE TRUE ATÉ TROCAR UM NÓ ATIVO
-            #CUMULAÇÃO DE MUTAÇÃO X SEM CUMULAÇÃO (RESET QUANDO TROCA UM NÃO-ATIVO) [ESTÁ CUMULANDO MUTACOES]
-    
-            #if rnd < 1/4: #MUTAÇÃO DOS NÓS DE ENTRADA 
-            #    indice = np.random.randint(0, filho.n_entradas)
-            #    filho.genoma[indice] = [indice, indice]
+            nos_ativos = fe.nos_ativos()
+            self.stats["nos_ativos"] = len(nos_ativos)
+
+            genoma_anterior = [
+                [gene[0], gene[1].copy()] if isinstance(gene[1], list)
+                else gene.copy()
+                for gene in filho
+            ]
+
+            rnd = np.random.random()
+            # =====================================================
+            # 1. MUTAÇÃO DOS NÓS: ALTERAÇÃO DA FUNÇÃO
+            # =====================================================
             if rnd < 1/3:
                 self.stats["mut_no"] += 1
-                ### MUTAÇÃO DAS FUNÇÕES ###
-                no = np.random.randint(filho.n_entradas, filho.n_entradas + filho.n_nos)
-                           
+
+                no = np.random.randint(
+                    cgp_filho.n_entradas,
+                    cgp_filho.n_entradas + cgp_filho.n_nos
+                )
+
+                operador_atual = filho[no][0]
+                conexoes_atuais = filho[no][1].copy()
+
                 operadores_validos = []
 
-                for operador in filho.funcoes:
-                    conexoes = filho.conexoes_validas(filho.genoma, operador, no)
-                    if conexoes and operador != filho.genoma[no][0]:
-                        operadores_validos.append(operador)
+                for operador_id in cgp_filho.funcoes:
+                    if operador_id == operador_atual:
+                        continue
+                    aridade_nova = cgp_filho.funcoes[operador_id]["aridade"]
+                    conexoes_validas = cgp_filho.conexoes_validas(filho, operador_id, no)
+                    if not conexoes_validas or not all(conexoes_validas):
+                        continue
+
+                    quantidade_preservada = min(len(conexoes_atuais), aridade_nova)
+                    compativeis = all(conexoes_atuais[i] in conexoes_validas[i]
+                    for i in range(quantidade_preservada))
+
+                    if not compativeis:
+                        continue
+
+                    novas_posicoes_validas = True
+                    for i in range(len(conexoes_atuais), aridade_nova):
+                        entradas_validas = [
+                            n for n in conexoes_validas[i]
+                            if n < cgp_filho.n_entradas
+                        ]
+
+                        if not entradas_validas:
+                            novas_posicoes_validas = False
+                            break
+
+                    if novas_posicoes_validas:
+                        operadores_validos.append(operador_id)
 
                 if operadores_validos:
-                    operador = np.random.choice(operadores_validos)
-                    filho.genoma[no][0] = operador
+                    operador_novo = int(
+                        np.random.choice(operadores_validos)
+                    )
+                    aridade_nova = cgp_filho.funcoes[operador_novo]["aridade"]
+                    conexoes_validas = cgp_filho.conexoes_validas(
+                        filho, operador_novo, no
+                    )
+
+                    # Preserva as conexões antigas
+                    novas_conexoes = conexoes_atuais[:aridade_nova]
+
+                    # Completa com nós de entrada, se necessário
+                    while len(novas_conexoes) < aridade_nova:
+                        i = len(novas_conexoes)
+                        entradas_validas = [
+                            n for n in conexoes_validas[i]
+                            if n < cgp_filho.n_entradas
+                        ]
+
+                        conexao = int(np.random.choice(entradas_validas))
+                        novas_conexoes.append(conexao)
+
+                    filho[no] = [operador_novo, novas_conexoes]
+
                     mutate_active_node = no in nos_ativos
+
+            # =====================================================
+            # 2. MUTAÇÃO DAS ARESTAS: ALTERAÇÃO DE UMA CONEXÃO
+            # =====================================================
             elif rnd < 2/3:
                 self.stats["mut_aresta"] += 1
-                ### MUTAÇÃO DAS ARESTAS ###
-                no = np.random.randint(filho.n_entradas, filho.n_entradas + filho.n_nos)
-                conexoes = filho.conexoes_validas(filho.genoma, filho.genoma[no][0], no)
-                if filho.genoma[no][1] in conexoes:
-                    conexoes.remove(filho.genoma[no][1]) #.observar
+                no = np.random.randint(
+                    cgp_filho.n_entradas,
+                    cgp_filho.n_entradas + cgp_filho.n_nos
+                )
 
-                if conexoes:
-                    conexao = np.random.choice(conexoes)
-                    filho.genoma[no][1] = conexao
+                operador_id = filho[no][0]
+                aridade = cgp_filho.funcoes[operador_id]["aridade"]
+                conexoes_validas = cgp_filho.conexoes_validas(
+                    filho, operador_id, no
+                )
+
+                i = np.random.randint(0, aridade)
+
+                candidatos = conexoes_validas[i].copy()
+                conexao_atual = filho[no][1][i]
+                if conexao_atual in candidatos:
+                    candidatos.remove(conexao_atual)
+
+                if candidatos:
+                    conexao_nova = int(np.random.choice(candidatos))
+                    filho[no][1][i] = conexao_nova
                     mutate_active_node = no in nos_ativos
+
+            # =====================================================
+            # 3. MUTAÇÃO DAS SAÍDAS
+            # =====================================================
             else:
                 self.stats["mut_saida"] += 1
-                ### MUTAÇÃO DAS SAÍDAS ###
-                indice = np.random.randint(filho.n_entradas + filho.n_nos, filho.n_entradas + filho.n_nos + filho.n_saidas)
-                no_atual = filho.genoma[indice][1]
-                no = np.random.randint(filho.n_entradas, filho.n_entradas + filho.n_nos)
-                if no != no_atual:
-                    filho.genoma[indice][1] = no
-                mutate_active_node = no not in nos_ativos
-                
 
-            if mutate_active_node and filho.verificacao_tipos(filho.genoma):
+                indice = np.random.randint(
+                    cgp_filho.n_entradas + cgp_filho.n_nos,
+                    cgp_filho.n_entradas + cgp_filho.n_nos + cgp_filho.n_saidas
+                )
+
+                no_atual = filho[indice][1]
+                candidatos = [
+                    n for n in range(
+                        cgp_filho.n_entradas,
+                        cgp_filho.n_entradas + cgp_filho.n_nos
+                    )
+                    if n != no_atual
+                ]
+
+                if candidatos:
+                    no_novo = int(np.random.choice(candidatos))
+                    filho[indice][1] = no_novo
+                    mutate_active_node = True
+
+            # =====================================================
+            # 4. VALIDAÇÃO
+            # =====================================================
+            if cgp_filho.verificacao_tipos(filho):
                 self.stats["validas"] += 1
-                self.stats["mut_ativa"] += 1
-                self.stats["nos_ativos"] = len(self.executor.nos_ativos())
-                return filho.genoma,
-            if not mutate_active_node and filho.verificacao_tipos(filho.genoma):
-                self.stats["validas"] += 1
-                self.stats["mut_inativa"] += 1
-                self.stats["nos_ativos"] = len(self.executor.nos_ativos())
-            if not filho.verificacao_tipos(filho.genoma):
+
+                if mutate_active_node:
+                    self.stats["mut_ativa"] += 1
+                    self.stats["nos_ativos"] = len(fe.nos_ativos())
+                    return filho,
+
+                else:
+                    self.stats["mut_inativa"] += 1
+
+            else:
+                # Restaura o estado anterior à tentativa
+                filho[:] = genoma_anterior
                 self.stats["descartadas"] += 1
-                
-            mutate_active_node = False
+                mutate_active_node = False
+
+        self.stats["nos_ativos"] = len(fe.nos_ativos())
+        return filho,
