@@ -5,17 +5,20 @@ import re
 import numpy as np
 import matplotlib
 import random
+import pandas as pd
+import cv2 as cv
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import os
+import zipfile
 import functions_pi as fpi
+from roifile import ImagejRoi
 from cgp import CGP, Imagem, ImagemBinaria
 from cgpExecutor import CGPExecutor
 from cgpEvolve import CGPEvolve
 
-#resolver: "entrada" e "saida" devem representar todos os tipos possiveis;
-#incluir aridade e params de cada operador (este ultimo alterável)
+
 
 operadores = {
     1: {"funcao": fpi.clahe, "entrada": [[Imagem]], "saida": Imagem, "aridade": 1},
@@ -54,38 +57,16 @@ operadores = {
     34: {"funcao": fpi.abs_diff_img, "entrada": [[Imagem, ImagemBinaria], [Imagem, ImagemBinaria]], "saida": "idem", "aridade": 2},
     35: {"funcao": fpi.mean_img, "entrada": [[Imagem, ImagemBinaria], [Imagem, ImagemBinaria]], "saida": "idem", "aridade": 2},
     36: {"funcao": fpi.min_img, "entrada": [[Imagem, ImagemBinaria], [Imagem, ImagemBinaria]], "saida": "idem", "aridade": 2},
-    37: {"funcao": fpi.max_img, "entrada": [[Imagem, ImagemBinaria], [Imagem, ImagemBinaria]], "saida": "idem", "aridade": 2}
+    37: {"funcao": fpi.max_img, "entrada": [[Imagem, ImagemBinaria], [Imagem, ImagemBinaria]], "saida": "idem", "aridade": 2},
+    38: {"funcao": fpi.f_bitwise_or, "entrada": [[Imagem, ImagemBinaria], [Imagem, ImagemBinaria]], "saida":"idem", "aridade": 2},
+    39: {"funcao": fpi.f_bitwise_and, "entrada": [[Imagem, ImagemBinaria], [Imagem, ImagemBinaria]], "saida":"idem", "aridade": 2},
+    40: {"funcao": fpi.f_bitwise_and_mask, "entrada": [[Imagem, ImagemBinaria], [Imagem, ImagemBinaria]], "saida":"idem", "aridade": 2},
+    41: {"funcao": fpi.f_bitwise_xor, "entrada": [[Imagem, ImagemBinaria], [Imagem, ImagemBinaria]], "saida":"idem", "aridade": 2},
+    42: {"funcao": fpi.f_sobel, "entrada": [[Imagem, ImagemBinaria]], "saida":"idem", "aridade": 1}
 } 
 
-#incluir dibco 2013, 2016 etc
-def listar_pares(imagepath, gtpath):
-    imgs, gts, ids = [], [], []
- 
-    if imagepath.lower() == "all" and gtpath.lower() == "all":
-        for nome in sorted(os.listdir("OriginalImages")):
-            m = re.fullmatch(r"((?:HW|PR)\d{2})_dibco2013\.(?:bmp|tif|tiff)", nome, re.IGNORECASE)
-            if not m:
-                continue
-            ident = m.group(1)
-            caminho_gt = os.path.join("GTimages", f"{ident}_estGT_dibco2013.tiff")
-            if os.path.isfile(caminho_gt):
-                imgs.append(os.path.join("OriginalImages", nome))
-                gts.append(caminho_gt)
-                ids.append(ident)
-    elif imagepath.lower() == "all" or gtpath.lower() == "all":
-        print("Para executar todas as imagens, informe all all.")
-        sys.exit(1)
-    else:
-        imgs.append(os.path.join("OriginalImages", imagepath))
-        gts.append(os.path.join("GTimages", gtpath))
-        ids.append(os.path.basename(imagepath).split("_dibco2013")[0])
- 
-    return imgs, gts, ids
-
-
-
-def avaliar_imagem(imgs, gts, n_geracoes, n_lambda, nos, levels_back, nos_por_camada, tag):
-    cgp = CGP(1, operadores, nos, 1, levels_back, nos_por_camada)
+def avaliar_imagem(imgs, gts, n_geracoes, n_lambda, nos, levels_back, nos_por_camada, n_saidas, tag):
+    cgp = CGP(6, operadores, nos, n_saidas, levels_back, nos_por_camada)
     executor = CGPExecutor(cgp)
     evolve = CGPEvolve(cgp, executor, imgs, gts)
  
@@ -130,7 +111,7 @@ def avaliar_imagem(imgs, gts, n_geracoes, n_lambda, nos, levels_back, nos_por_ca
             for k, v in evolve.stats.items()
         })
  
-        print(f"Geração {geracao}: pai={hist_pai[-1]}, média filhos={sum(fitness_filhos)/len(fitness_filhos)}")
+        print(f"Geração {geracao}: pai={hist_pai[-1]},  filhos={tuple(fitness_filhos)}")
  
     psnr_por_imagem = evolve.avaliar(pai)
  
@@ -149,10 +130,10 @@ def avaliar_imagem(imgs, gts, n_geracoes, n_lambda, nos, levels_back, nos_por_ca
     return float(pai.fitness.values[0]), psnr_por_imagem, genoma, nos_ativos, funcoes_ativas, hist_pai, hist_lambda, hist_stats
 
 def main():
-    if len(sys.argv) < 9:
+    if len(sys.argv) < 8:
         print(
             "Uso: python main.py <iteracoes> <geracoes> <lambda> "
-            "<nos> <levels_back> <nos_por_camada> <imagepath> <gtpath>"
+            "<nos> <levels_back> <nos_por_camada> <dataset>"
         )
         sys.exit(1)
 
@@ -163,20 +144,21 @@ def main():
     nos = int(args[3])
     levels_back = int(args[4])
     nos_por_camada = int(args[5])
-    imgs, gts, ids = listar_pares(args[6], args[7])
-
+    dataset_name = str(args[6])
+    #imgs, gts, ids = listar_pares(args[6], args[7])
+    imgs, masks, test, mtest, n_labels = load_dataset(dataset_name)
     if not imgs:
         print("Nenhum par de imagens correspondente foi encontrado.")
         sys.exit(1)
  
-    print(f"{len(imgs)} imagens na pipeline única: {ids}")
+    #print(f"{len(imgs)} imagens na pipeline única: {ids}")
     arquivo_resultado = "pipeline_unica_result.txt"
     fitness_iteracoes = []
  
     for i in range(iteracoes):
         print(f"\nIteração {i + 1}/{iteracoes}")
-        (f, psnrs, genoma, nos_ativos, funcoes, hp, hl, hs) = avaliar_imagem(
-            imgs, gts, geracoes, arglambda, nos, levels_back, nos_por_camada,
+        (f, ious, genoma, nos_ativos, funcoes, hp, hl, hs) = avaliar_imagem(
+            imgs, masks, geracoes, arglambda, nos, levels_back, nos_por_camada, n_labels,
             tag=f"pipeline_unica_it{i + 1}"
         )
         fitness_iteracoes.append(f)
@@ -184,9 +166,10 @@ def main():
         with open(arquivo_resultado, "a", encoding="utf-8") as arq:
             arq.write(f"iteracao: {i + 1}\n")
             arq.write(f"geracoes: {geracoes}\nlambda: {arglambda}\nnos: {nos}\n")
-            arq.write(f"imagens: {ids!r}\n")
-            arq.write(f"fitness_final (media PSNR): {f}\n")
-            arq.write(f"psnr_por_imagem: {dict(zip(ids, psnrs))!r}\n")
+            arq.write(f"masks: {masks!r}\n")
+            #arq.write(f"imagens: {ids!r}\n")
+            arq.write(f"fitness_final (media IOU/imagens): {f}\n")
+            arq.write(f"iou_por_imagem: {ious!r}\n")
             arq.write(f"historico_pais: {hp!r}\n")
             arq.write(f"historico_lambda: {hl!r}\n")
             arq.write(f"historico_stats: {hs!r}\n")
@@ -194,15 +177,103 @@ def main():
             arq.write(f"nos_ativos_melhor_pai: {nos_ativos!r}\n")
             arq.write(f"funcoes_nos_ativos: {funcoes!r}\n\n")
         # corrigir o formato como salva, a partir das métricas interessantes para análise.
-        print(f"Fitness (média PSNR): {f}")
-        print(f"PSNR por imagem: {dict(zip(ids, psnrs))}")
+        print(f"Fitness (média IOU): {f}")
+        #print(f"IOU por imagem: {dict(zip(ids, ious))}")
         print(f"Funções ativas: {funcoes}")
  
     with open(arquivo_resultado, "a", encoding="utf-8") as arq:
         arq.write(f"fitness_medio_iteracoes: {sum(fitness_iteracoes)/len(fitness_iteracoes)!r}\n")
         arq.write(f"fitness_por_iteracao: {fitness_iteracoes!r}\n\n")
  
- 
+def load_input(image, isTest=False):
+    scale = 0.1 if isTest else 0.1
+    in_original = cv.imread(image)
+    i_o_size = in_original.shape
+    in_original_hsv = cv.resize(cv.cvtColor(in_original, cv.COLOR_BGR2HSV), (0, 0), fx=scale, fy=scale)
+    in_original = cv.resize(in_original, (0, 0), fx=scale, fy=scale)
+    new_image_in = [in_original[:,:, i] for i in range(3)]
+    new_image_in_hsv = [in_original_hsv[:,:, i] for i in range(3)]
+    return new_image_in + new_image_in_hsv, i_o_size
+
+def load_polygons_from_roi(roi):
+    rois = ImagejRoi.fromfile(roi)
+    if type(rois) == ImagejRoi:
+        return [rois.coordinates()]
+    else:
+        return [roi.coordinates() for roi in rois]
+
+def fill_polygons_as_labels(mask, polygons):
+    for i, polygon in enumerate(polygons):
+        cv.fillPoly(mask, pts=np.int32([polygon]), color=i + 1)
+    return mask
+   
+def load_mask(roi, size, output_size=None, isTest=False):
+    scale = 0.1 if isTest else 0.1
+
+    altura, largura = size[:2]
+    mask = np.zeros((altura, largura), dtype=np.uint8)
+
+    if roi.endswith('.roi'):
+        polygons = load_polygons_from_roi(roi)
+        fill_polygons_as_labels(mask, polygons)
+
+    elif roi.endswith('.zip'):
+        with zipfile.ZipFile(roi) as arquivo_zip:
+            pasta = roi[:-4]
+            arquivo_zip.extractall(pasta)
+
+        for f in os.listdir(pasta):
+            if f.lower().endswith('.roi'):
+                polygons = load_polygons_from_roi(
+                    os.path.join(pasta, f)
+                )
+                fill_polygons_as_labels(mask, polygons)
+
+    elif roi.endswith('.png'):
+        mask = cv.imread(roi, cv.IMREAD_GRAYSCALE)
+
+        if mask is None:
+            raise ValueError(f"Não foi possível carregar a máscara: {roi}")
+
+        if mask.shape != (altura, largura):
+            mask = cv.resize(mask, (largura, altura),
+                             interpolation=cv.INTER_NEAREST)
+
+    else:
+        raise ValueError(f"Formato de máscara não suportado: {roi}")
+
+    if mask.max() <= 1:
+        mask = mask * 255
+
+    mask = mask.astype(np.uint8)
+
+    altura_reduzida = max(1, int(altura * scale))
+    largura_reduzida = max(1, int(largura * scale))
+
+    if output_size is None:
+        output_size = (altura_reduzida, largura_reduzida)
+
+    mask = cv.resize(mask, (output_size[1], output_size[0]), interpolation=cv.INTER_NEAREST)
+
+    return mask
+
+def load_dataset(dataset, isTest=False):
+    df = pd.read_csv(f"datasets/{dataset}/dataset.csv", sep=";")
+
+    img_train = [load_input(f"datasets/{dataset}/{v}") for v in df[df.set=="training"].input.to_list()]
+    sizes = [img[1] for img in img_train]
+    imgs = [img[0] for img in img_train]
+    labels = [c for c in df.columns if re.fullmatch(r'label\d*', c.strip(), re.IGNORECASE)]
+    masks_train = [load_mask(f"datasets/{dataset}/{v}", sizes[i], output_size=imgs[i][0].shape) for i, v in enumerate(df[df.set=="training"]["label"].to_list())]
+
+    img_test = [load_input(f"datasets/{dataset}/{v}") for v in df[df.set=="testing"].input.to_list()]
+    sizes_test = [img[1] for img in img_test]
+    imgs_test = [img[0] for img in img_test]
+    masks_test = [load_mask(f"datasets/{dataset}/{v}", sizes_test[i], output_size=imgs_test[i][0].shape, isTest=True) for i, v in enumerate(df[df.set=="testing"]["label"].to_list())]
+    return imgs, masks_train, imgs_test, masks_test, len(labels)
+
 if __name__ == "__main__":
     main()
  
+
+#leitura: para a mesma imagem, correspondencia de x labels

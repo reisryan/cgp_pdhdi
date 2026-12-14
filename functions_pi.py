@@ -3,10 +3,10 @@ from skimage.filters import threshold_multiotsu, threshold_sauvola
 import numpy as np
 from cgp import Imagem, ImagemBinaria
 
-#ALGORITMO MEMÉTICO NO PARÂMETRO DAS FUNÇÕES
-# A CADA GERAÇÃO PEGAR O ELITE -> MELHOR FILHO X PAI, E OTIMIZA OS PARÂMETROS
+# implementar o const_params para possibilitar CMA-ES
+# analise de sensibilidade das funções - parametros
+# do menor parametro para o maior e joga um for     
 
-#BFGS -: 
 def clahe(imagem):
     clahe = cv.createCLAHE(clipLimit=2.0, tileGridSize=(8,8))
     return clahe.apply(imagem)
@@ -318,7 +318,7 @@ def sub_img(img1, img2):
     return cv.subtract(img1, img2)
 
 def abs_diff_img(img1, img2):
-    return cv.absdiff(img1, img2)
+    return 255 - cv.absdiff(img1, img2)
 
 def mul_img(img1, img2):
     return cv.multiply(img1, img2)
@@ -335,3 +335,22 @@ def max_img(img1, img2):
 
 def min_img(img1, img2):
     return cv.min(img1, img2)
+
+def f_bitwise_or(img1, img2):
+    return cv.bitwise_or(img1, img2)
+
+def f_bitwise_and(img1, img2):
+    x = img1.copy().astype(np.uint8)
+    y = img2.copy().astype(np.uint8)
+    return cv.bitwise_and(x, y)
+
+def f_bitwise_and_mask(img1, img2):
+    x = img1.copy().astype(np.uint8)
+    y = img2.copy().astype(np.uint8)
+    return cv.bitwise_and(x, x, mask=y)
+
+def f_bitwise_xor(img1, img2):
+    return cv.bitwise_xor(img1, img2)
+
+def f_sobel(img1):
+    return cv.Sobel(img1, cv.CV_64F, 1, 0, ksize=3).astype(np.uint8)

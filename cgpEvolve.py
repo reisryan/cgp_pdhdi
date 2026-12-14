@@ -9,30 +9,54 @@ class CGPEvolve:
         self.cgp = cgp
         self.executor = executor
         self.stats = {"nos_ativos":0, "tentativas":0, "descartadas":0, "validas":0, "mut_no":0, "mut_aresta":0, "mut_saida":0, "mut_ativa":0, "mut_inativa":0}
-        assert len(inputs) == len(outputs), "quantidade de imagens e saidas deve ser igual"
-
+        
         self.pares = []
-        for inp, outp in zip(inputs, outputs):
-            img = cv.imread(inp, cv.IMREAD_GRAYSCALE)
-            gt = cv.imread(outp, cv.IMREAD_GRAYSCALE)
-            if img.shape != gt.shape:
-                raise ValueError(f"Imagem de entrada {inp} e ground truth {outp} devem ter o mesmo tamanho")
-            if img is None or gt is None:
-                raise ValueError(f"Erro ao ler as imagens {inp} ou {outp}")
-            self.pares.append((inp, img.astype(np.uint8), gt.astype(np.uint8)))
+        for indice, (input, output) in enumerate(zip(inputs, outputs)):
+            if len(input) != 6:
+                raise ValueError(f"Imagem {indice} não contém 6 canais: {len(input)}")
+            if any(canal is None for canal in input) or output is None:
+                raise ValueError(f"Imagem ou máscara contém canais nulos.")
+            tamanho = input[0].shape
+            if any(canal.shape != tamanho for canal in input):
+                raise ValueError(f"Imagem {indice} contém canais de tamanhos diferentes: {[canal.shape for canal in input]}")
+            if output.shape != tamanho:
+                raise ValueError(f"Tamanho da máscara {output.shape} não corresponde ao tamanho da imagem {tamanho}")
+            canais = [canal.astype(np.uint8) for canal in input]
+            gt = output.astype(np.uint8)
+            self.pares.append((canais, gt))
     
-    def erro(self, target, resultado):
+    def iou(self, target, resultado):
         if resultado.shape != target.shape:
-            return 0.0
-        value = np.mean((target.astype(np.float64) - resultado.astype(np.float64)) ** 2)  # MSE
-        value = max(value, 1e-10)  
-        return float(10 * np.log10((255**2) / value))  # PSNR
+            raise ValueError(
+                f"Dimensões incompatíveis: "
+                f"predição={resultado.shape}, GT={target.shape}"
+            )
+
+        y_true = target.copy()
+        y_pred = resultado.copy()
+        y_pred = (y_pred > 0).astype(np.uint8)
+
+        if np.sum(y_true) == 0:
+            y_true = (y_true > 0).astype(np.uint8)
+            y_true = 1 - y_true
+            y_pred = 1 - y_pred
+
+        else:
+            y_true = (y_true > 0).astype(np.uint8)
+
+        intersection = np.logical_and(y_true, y_pred)
+        union = np.logical_or(y_true, y_pred)
+
+        if np.sum(union) == 0:
+            return 1.0
+
+        return float(np.sum(intersection) / np.sum(union))
 
     def fitness_individuo(self,outputs,target,individuo):
         erros = []
-        for n in range(self.cgp.n_entradas, self.cgp.n_saidas + 1):
+        for n in range(1, self.cgp.n_saidas + 1):
             saida = individuo[-n][1]
-            erros.append(self.erro(target,outputs[saida]))
+            erros.append(self.iou(target,outputs[saida]))
         return erros[0] if len(erros) == 1 else np.mean(erros)
 
     def avaliar(self,individuo):
@@ -43,8 +67,8 @@ class CGPEvolve:
 
         nos_ativos = self.executor.nos_ativos()
         erros = []
-        for _, img, gt in self.pares:
-            OUTPUTS = self.executor.executar_array(img, nos_ativos)
+        for canais, gt in self.pares:
+            OUTPUTS = self.executor.executar_array(canais, nos_ativos)
             erros.append(self.fitness_individuo(OUTPUTS, gt, individuo))
         return erros
     

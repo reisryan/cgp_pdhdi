@@ -120,27 +120,32 @@ class CGP:
             individuo.append([i, i])
 
         for no in range(self.n_entradas, self.n_entradas + self.n_nos):
-            operadores_validos = []
-            for operador in self.funcoes:
-                candidatos = self.conexoes_validas(individuo, operador, no)
-
-                if candidatos:
-                    operadores_validos.append(operador)
-
+            operadores_validos = [
+                op for op in self.funcoes
+                if self.conexoes_validas(individuo, op, no)
+            ]
             if not operadores_validos:
                 raise ValueError(f"Nenhum operador válido para o nó {no}")
-            operador = np.random.choice(operadores_validos)
 
-            candidatos = self.conexoes_validas(individuo, operador, no)
-            conexoes = [int(np.random.choice(opcoes)) for opcoes in candidatos]
+            operador = int(np.random.choice(operadores_validos))
+            candidatos = self.conexoes_validas(individuo, operador, no)  # linha que faltava
+
+            conexoes = []
+            for opcoes in candidatos:
+                if self.funcoes[operador]["saida"] == "idem" and conexoes:
+                    tipo = self.tipo_saida_no(individuo, conexoes[0])
+                    opcoes = [c for c in opcoes if self.tipo_saida_no(individuo, c) == tipo]
+                conexoes.append(int(np.random.choice(opcoes)))
+
             individuo.append([operador, conexoes])
 
         for _ in range(self.n_saidas):
-            saida = np.random.randint(self.n_entradas,self.n_entradas + self.n_nos)
+            saida = int(np.random.randint(self.n_entradas, self.n_entradas + self.n_nos))
             individuo.append(["out", saida])
 
         self.genoma = individuo
         return self.genoma
+
 
     def profundidades(self, individuo):
         prof = {i: 0 for i in range(self.n_entradas)}
@@ -194,7 +199,7 @@ class CGP:
             categoria = grafo.nodes[no]["categoria"]
 
             if categoria == "input":
-                colunas[no] = 0
+                colunas[no] = prof[no]
 
             elif categoria == "node_function":
                 colunas[no] = prof[no]

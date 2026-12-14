@@ -1,4 +1,5 @@
 import cv2 as cv
+import numpy as np
 
 
 class CGPExecutor:
@@ -65,19 +66,108 @@ class CGPExecutor:
 
         # regressão simbolica, RMSE, ACCURACIA, SSIM, es cma, evolutionary search, dataset de segmentação
 
+
+    def visualizar_arrays(self, outputs):
+        imagens = []
+
+        # Entradas
+        for i in range(1):
+            img = outputs[i]
+            img = cv.normalize(img, None, 0, 255, cv.NORM_MINMAX)
+            img = img.astype("uint8")
+
+            if len(img.shape) == 2:
+                img = cv.cvtColor(img, cv.COLOR_GRAY2BGR)
+
+            cv.putText(
+                img, f"Input[{i}]",
+                (10, 25),
+                cv.FONT_HERSHEY_SIMPLEX,
+                0.7, (0, 255, 0), 2
+            )
+
+            imagens.append(img)
+
+        # Outputs dos nós ativos e saídas finais
+        indices = sorted(
+            no for no in outputs
+            if no >= self.cgp.n_entradas
+        )
+
+        for i in indices:
+            img = outputs[i]
+
+            if img.dtype != "uint8":
+                img = cv.normalize(img, None, 0, 255, cv.NORM_MINMAX)
+                img = img.astype("uint8")
+
+            if len(img.shape) == 2:
+                img = cv.cvtColor(img, cv.COLOR_GRAY2BGR)
+
+            img = img.copy()
+
+            cv.putText(
+                img, f"Output[{i}]",
+                (10, 25),
+                cv.FONT_HERSHEY_SIMPLEX,
+                0.7, (0, 255, 255), 2
+            )
+
+            imagens.append(img)
+
+        if not imagens:
+            return
+
+        # Redimensionar para uma grade uniforme
+        altura, largura = 120, 150
+
+        miniaturas = [
+            cv.resize(img, (largura, altura))
+            for img in imagens
+        ]
+
+        colunas = 4
+        linhas = (len(miniaturas) + colunas - 1) // colunas
+
+        grade = []
+
+        for linha in range(linhas):
+            inicio = linha * colunas
+            fim = inicio + colunas
+
+            bloco = miniaturas[inicio:fim]
+
+            while len(bloco) < colunas:
+                bloco.append(
+                    255 * np.ones((altura, largura, 3), dtype=np.uint8)
+                )
+
+            grade.append(cv.hconcat(bloco))
+
+        painel = cv.vconcat(grade)
+
+        cv.imshow("CGP - Entradas e Outputs", painel)
+        cv.waitKey(5)
+        
     def executar_array(self, imagem, nos_ativos=None):
         if nos_ativos is None:
             nos_ativos = self.nos_ativos()
 
-        OUTPUTS = {i: imagem for i in range(self.cgp.n_entradas)}
+        if len(imagem) != self.cgp.n_entradas:
+            raise ValueError(f"Esperadas {self.cgp.n_entradas} entradas, "f"mas foram recebidas {len(imagem)}.")
+
+        OUTPUTS = {i: imagem[i] for i in range(self.cgp.n_entradas)}
+        #self.visualizar_arrays(OUTPUTS)
 
         for no in range(self.cgp.n_entradas, self.cgp.n_entradas + self.cgp.n_nos):
             if no not in nos_ativos:
                 continue
+
             op, conexoes = self.cgp.genoma[no]
             funcao = self.cgp.funcoes[op]["funcao"]
             entradas = [OUTPUTS[conexao] for conexao in conexoes]
 
             OUTPUTS[no] = funcao(*entradas)
+            #self.visualizar_arrays(OUTPUTS)
 
         return OUTPUTS

@@ -1,0 +1,9 @@
+set;input;label
+training;../dent/455_9m_M_CD34_NL_HE_C_1_crop.jpg;../dent/455_9m_M_CD34_NL_HE_C_1_ROIset/Desmodonte.roi
+training;../dent/32_HE_1_B_3m_crop.jpg;../dent/32_HE_1_B_3m_ROIset/Desmodonte.roi
+training;../dent/33_HE_1_C_3m_crop.jpg;../dent/33_HE_1_C_3m_ROIset/Desmodonte.roi
+training;../dent/295_12m_M_CD11_NL_HE_B_5_crop.jpg;../dent/295_12m_M_CD11_NL_HE_B_5_ROIset/Desmodonte.roi
+testing;../dent/455_9m_M_CD34_NL_HE_C_1_crop.jpg;../dent/455_9m_M_CD34_NL_HE_C_1_ROIset/Desmodonte.roi
+testing;../dent/32_HE_1_B_3m_crop.jpg;../dent/32_HE_1_B_3m_ROIset/Desmodonte.roi
+testing;../dent/33_HE_1_C_3m_crop.jpg;../dent/33_HE_1_C_3m_ROIset/Desmodonte.roi
+testing;../dent/295_12m_M_CD11_NL_HE_B_5_crop.jpg;../dent/295_12m_M_CD11_NL_HE_B_5_ROIset/Desmodonte.roi
